@@ -35,6 +35,8 @@ pub struct Manifest {
     /// restore works with it since the round-3 WHPX patches.
     pub accel: String,
     pub display: String,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub env: std::collections::BTreeMap<String, String>,
 }
 
 impl Manifest {
@@ -64,6 +66,7 @@ impl Manifest {
             oc_vcpus: 0,
             accel: "whpx,hyperv=off".into(),
             display: "1920x1080".into(),
+            env: std::collections::BTreeMap::new(),
         }
     }
 
@@ -87,9 +90,17 @@ impl Manifest {
         r
     }
 
-    /// The GPU device loses its Vulkan device above this much guest RAM (round 2).
+    /// The GPU device loses its Vulkan device above this much guest RAM on small-VRAM GPUs;
+    /// allow raising via WSM_GPU_MAX_RAM_MIB or up to 16384 MiB for unified-memory hosts.
     pub fn validate(&self) -> Result<()> {
-        anyhow::ensure!(!(self.gpu && self.ram_mib > 4096), "GPU instances are capped at 4096 MiB RAM");
+        let max_gpu_ram: u32 = std::env::var("WSM_GPU_MAX_RAM_MIB")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(16384);
+        anyhow::ensure!(
+            !(self.gpu && self.ram_mib > max_gpu_ram),
+            "GPU instances are capped at {max_gpu_ram} MiB RAM"
+        );
         anyhow::ensure!(self.ram_mib >= 1024, "RAM below 1024 MiB cannot boot");
         anyhow::ensure!((1..=16).contains(&self.vcpus), "vcpus must be 1..16");
         Ok(())
@@ -107,7 +118,7 @@ mod tests {
         let t = toml::to_string_pretty(&m).unwrap();
         let back: Manifest = toml::from_str(&t).unwrap();
         assert_eq!(back.name, "default");
-        m.ram_mib = 8192;
+        m.ram_mib = 16385;
         assert!(m.validate().is_err());
     }
 

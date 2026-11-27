@@ -98,10 +98,11 @@ pub fn build_argv(m: &Manifest, d: &InstanceDirs, rt: &Runtime, incoming: bool) 
     p("-device"); p(&format!("virtio-net-pci,netdev=net0,id=net0,mac={},addr=0x3", m.mac));
     if m.gpu {
         p("-vga"); p("none");
+        let base_mode = m.display.split('@').next().unwrap_or(&m.display);
         let dev = serde_json::json!({
             "driver": "apple-gfx-pci", "id": "gfx", "bus": "pcie.0", "addr": "0x4", "displays": 1,
-            "resolution": m.display, "romfile": fwd(&rt.rom()),
-            "display-modes": [format!("{}@60", m.display), "1280x720@60"]
+            "resolution": base_mode, "romfile": fwd(&rt.rom()),
+            "display-modes": [format!("{base_mode}@60"), "1280x720@60"]
         });
         p("-device"); p(&dev.to_string());
     } else {
@@ -136,6 +137,12 @@ pub fn build_env(m: &Manifest, rt: &Runtime, logs: &Path) -> Vec<(String, String
         e.push(("REIMS_VGPU_LOG".into(), "info".into()));
         e.push(("REIMS_VGPU_STATS".into(), "1".into()));
         e.push(("REIMS_VGPU_LAB_LOG_DIR".into(), fwd(logs)));
+        if let Some((_, ppi)) = m.display.split_once('@') {
+            e.push(("REIMS_VGPU_WINDOW_PPI".into(), ppi.into()));
+        }
+    }
+    for (k, v) in &m.env {
+        e.push((k.clone(), v.clone()));
     }
     e
 }
