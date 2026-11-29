@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Patch</key>
+	<array>
+		<dict>
+			<key>Arch</key>
+			<string>x86_64</string>
+			<key>Base</key>
+			<string></string>
+			<key>Comment</key>
+			<string>Reims Tahoe 25.3.0 compatibility counter</string>
+			<key>Count</key>
+			<integer>1</integer>
+			<key>Enabled</key>
+			<true/>
+			<key>Find</key>
+			<data>
+			aGliZXJuYXRlaGlkcmVhZHkAaGliZXJuYXRlY291bnQA
+			</data>
+			<key>Identifier</key>
+			<string>kernel</string>
+			<key>Limit</key>
+			<integer>0</integer>
+			<key>Mask</key>
+			<data>
+			</data>
+			<key>MaxKernel</key>
+			<string>25.99.99</string>
+			<key>MinKernel</key>
+			<string>25.3.0</string>
+			<key>Replace</key>
+			<data>
+			aGliZXJuYXRlaGlkcmVhZHkAaHZfdm1tX3ByZXNlbnQA
+			</data>
+			<key>ReplaceMask</key>
+			<data>
+			</data>
+			<key>Skip</key>
+			<integer>0</integer>
+		</dict>
+		<dict>
+			<key>Arch</key>
+			<string>x86_64</string>
+			<key>Base</key>
+			<string></string>
+			<key>Comment</key>
+			<string>Reims Tahoe 25.3.0 virtual-machine query</string>
+			<key>Count</key>
+			<integer>1</integer>
+			<key>Enabled</key>
+			<true/>
+			<key>Find</key>
+			<data>
+			Ym9vdCBzZXNzaW9uIFVVSUQAaHZfdm1tX3ByZXNlbnQA
+			</data>
+			<key>Identifier</key>
+			<string>kernel</string>
+			<key>Limit</key>
+			<integer>0</integer>
+			<key>Mask</key>
+			<data>
+			</data>
+			<key>MaxKernel</key>
+			<string>25.99.99</string>
+			<key>MinKernel</key>
+			<string>25.3.0</string>
+			<key>Replace</key>
+			<data>
+			Ym9vdCBzZXNzaW9uIFVVSUQAaGliZXJuYXRlY291bnQA
+			</data>
+			<key>ReplaceMask</key>
+			<data>
+			</data>
+			<key>Skip</key>
+			<integer>0</integer>
+		</dict>
+	</array>
+</dict>
+</plist>
