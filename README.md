@@ -1,3 +1,26 @@
+# WSM (Intel Arc 140T / Core Ultra 9 285H Fork)
+
+> **Intel Arc / Tahoe Fork (`local/custom-gpu-ram`)**
+>
+> Tested on Windows 11 with **Intel Core Ultra 9 285H** (Lenovo Xiaoxin Pro 16 GT, integrated GPU only) / **Intel(R) Arc(TM) 140T GPU (16GB)**, driver `32.0.101.9175`, running **macOS Tahoe 26.3 (`25D125`)** with GPU acceleration.
+>
+> **适用于 Intel 核显 / 锐炫显卡（如 Ultra 9 285H / Arc 140T 纯核显无独显）在 Windows 11 上运行 macOS Tahoe 26.3 GPU 桌面加速。**
+> 配套仓库：[`Therenery/reims-vgpu`](https://github.com/Therenery/reims-vgpu) · [`Therenery/metal2vulkan`](https://github.com/Therenery/metal2vulkan)
+
+### Changes vs Upstream (`HemantKArya/WSM`)
+
+1. **One-click Tahoe deployment (`tahoe-oneclick-v1`)**:
+   - Added interactive PowerShell deployment script & guide for Intel Arc GPUs (`install-tahoe.ps1` / `patch-opencore.py`, including OpenCore SMBIOS & Apple ID login patches).
+2. **Display, HiDPI & GPU Memory Controls (`crates/wsm-core`)**:
+   - Support `WSM_GPU_MAX_RAM_MIB` (up to `16384 MiB`), `WxH@ppi` resolution syntax (`REIMS_VGPU_WINDOW_PPI`), and `[env]` table forwarding in `manifest.toml` (e.g., `METAL2VULKAN_SKIP_INTERLEAVE=1` for Intel Arc TDR workaround).
+3. **Black Screen & Audio Fixes**:
+   - `guest/wsm-gui.sh`: kill stuck `Installer Progress` curtain (window level `994`) after session start ([PR #4](https://github.com/HemantKArya/WSM/pull/4)).
+   - Enable QEMU `usb-audio` via SDL backend for GPU instances ([PR #5](https://github.com/HemantKArya/WSM/pull/5)).
+4. **Optional / Experimental WebGL Support**:
+   - Ships prebuilt `Lilu.kext` + `ReimsMetalCompat.kext` in the one-click package (tested working in third-party browsers on macOS Tahoe 26.3 when enabled via OpenCore injection).
+
+---
+
 <p align="center">
   <img src="docs/images/social-preview.png" alt="WSM: Windows Subsystem for macOS" width="900">
 </p>
