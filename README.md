@@ -2,22 +2,28 @@
 
 > **Intel Arc / Tahoe Fork (`local/custom-gpu-ram`)**
 >
-> Tested on Windows 11 with **Intel Core Ultra 9 285H** (Lenovo Xiaoxin Pro 16 GT, integrated GPU only) / **Intel(R) Arc(TM) 140T GPU (16GB)**, driver `32.0.101.9175`, running **macOS Tahoe 26.3 (`25D125`)** with GPU acceleration.
->
-> **适用于 Intel 核显 / 锐炫显卡（如 Ultra 9 285H / Arc 140T 纯核显无独显）在 Windows 11 上运行 macOS Tahoe 26.3 GPU 桌面加速。**
+> **实测平台**：Windows 11 + **Intel Core Ultra 9 285H**（联想小新 Pro 16 GT，纯核显无独显）/ **Intel(R) Arc(TM) 140T GPU (16GB)**（驱动 `32.0.101.9175`）+ **macOS Tahoe 26.3 (`25D125`)**。
 > 配套仓库：[`Therenery/reims-vgpu`](https://github.com/Therenery/reims-vgpu) · [`Therenery/metal2vulkan`](https://github.com/Therenery/metal2vulkan)
 
-### Changes vs Upstream (`HemantKArya/WSM`)
+### 当前实际可用状态
 
-1. **One-click Tahoe deployment (`tahoe-oneclick-v1`)**:
-   - Added interactive PowerShell deployment script & guide for Intel Arc GPUs (`install-tahoe.ps1` / `patch-opencore.py`, including OpenCore SMBIOS & Apple ID login patches).
-2. **Display, HiDPI & GPU Memory Controls (`crates/wsm-core`)**:
-   - Support `WSM_GPU_MAX_RAM_MIB` (up to `16384 MiB`), `WxH@ppi` resolution syntax (`REIMS_VGPU_WINDOW_PPI`), and `[env]` table forwarding in `manifest.toml` (e.g., `METAL2VULKAN_SKIP_INTERLEAVE=1` for Intel Arc TDR workaround).
-3. **Black Screen & Audio Fixes**:
-   - `guest/wsm-gui.sh`: kill stuck `Installer Progress` curtain (window level `994`) after session start ([PR #4](https://github.com/HemantKArya/WSM/pull/4)).
-   - Enable QEMU `usb-audio` via SDL backend for GPU instances ([PR #5](https://github.com/HemantKArya/WSM/pull/5)).
-4. **Optional / Experimental WebGL Support**:
-   - Ships prebuilt `Lilu.kext` + `ReimsMetalCompat.kext` in the one-click package (tested working in third-party browsers on macOS Tahoe 26.3 when enabled via OpenCore injection).
+- **桌面与 GPU 加速**：可稳定进桌面并流畅日常使用（推荐 `1440x900` 或 `1680x1050`；冷启动首次导入 GPU 内存约需 30~40 秒黑屏等待，之后正常出图）。
+- **音频输出**：通过 `usb-audio` + `sdl` 音频后端正常工作。
+- **Apple ID 与系统弹窗**：已配置 `iMac20,1` SMBIOS 与 `Reims Tahoe 25.3.0` 内核补丁（`kern.hv_vmm_present=0`），可正常登录 Apple ID；已清掉遮挡登录界面的 `Installer Progress` 进程。
+- **WebGL 状态**：默认镜像不包含 WebGL 桥接；通过 `oneclick` 包里的可选 `Lilu.kext` + `ReimsMetalCompat.kext` 注入并加 `-reimsmetal` 后，第三方浏览器可跑通 WebGL（该桥接仍属实验性，默认不开启以保证桌面稳定性）。
+
+### 我们具体做了什么（vs 上游 `HemantKArya/WSM`）
+
+1. **Intel 核显黑屏与 TDR 绕过**：
+   - 修复 `guest/wsm-gui.sh` 登录后被 `Installer Progress`（层级 `994`）全屏黑底挡住的问题（已提交上游 [PR #4](https://github.com/HemantKArya/WSM/pull/4)）。
+   - 在 `manifest.toml` 支持 `[env]` 透传（用于传入 `METAL2VULKAN_SKIP_INTERLEAVE=1` 等参数，配合 `metal2vulkan` 绕过 Intel Arc 140T 的 Windows TDR 挂死）。
+2. **显示、HiDPI 与显存配置（`crates/wsm-core`）**：
+   - 支持 `WSM_GPU_MAX_RAM_MIB` 环境变量（最高可放宽至 `16384 MiB`）。
+   - 支持 `WxH@ppi` 分辨率语法并向 `reims-vgpu` 转发 `REIMS_VGPU_WINDOW_PPI`。
+3. **音频后端替换**：
+   - 将 GPU 实例音频从默认 `dsound`/`ich9-intel-hda` 改为 `usb-audio` + `sdl`（已提交上游 [PR #5](https://github.com/HemantKArya/WSM/pull/5)，同时提供 `qemu-audio-wrapper` 包装器）。
+4. **新手一键部署包（`tahoe-oneclick-v1`）**：
+   - 编写交互式安装脚本 `install-tahoe.ps1` 与 OpenCore 自动修补脚本 `patch-opencore.py`，自动完成环境检测、SMBIOS 生成、Apple ID 补丁及可选 WebGL kext 打包。
 
 ---
 
