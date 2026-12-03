@@ -321,9 +321,21 @@ impl Manager {
             }
             // Retire config.img after firstboot completes so macOS does not show "The disk you attached was not readable".
             // Also normalize legacy base images to preset password 123456 without autologin.
-            if d.config_disk().exists() {
-                let cmd = "U=$(cat /var/db/wsm/user 2>/dev/null || echo dev); if [ -f /var/db/wsm/firstboot-password ]; then P=$(sudo cat /var/db/wsm/firstboot-password); if [ \"$P\" != \"123456\" ]; then sudo dscl . -passwd \"/Users/$U\" \"$P\" 123456 && echo 123456 | sudo tee /var/db/wsm/firstboot-password >/dev/null; fi; fi; sudo rm -f /etc/kcpassword; sudo defaults delete /Library/Preferences/com.apple.loginwindow autoLoginUser 2>/dev/null || true; sudo sed -i '' '/autoLoginUser/d; /lastUserName/d; /pkill -x loginwindow/d' /usr/local/libexec/wsm-gui 2>/dev/null || true".to_string();
+            if d.config_disk().exists() && !d.root.join("config.done").exists() {
+                let cmd = concat!(
+                    "U=$(cat /var/db/wsm/user 2>/dev/null || echo dev); ",
+                    "P=''; ",
+                    "if [ -f /var/db/wsm/firstboot-password ]; then P=$(sudo cat /var/db/wsm/firstboot-password); fi; ",
+                    "if [ -z \"$P\" ] && [ -f /etc/kcpassword ]; then ",
+                    "P=$(sudo /usr/bin/perl -e 'local $/; open(F,\"/etc/kcpassword\") or exit 1; binmode F; my $d=<F>; my @k=(0x7d,0x89,0x52,0x23,0xd2,0xbc,0xdd,0xea,0xa3,0xb9,0x1f); my $o=\"\"; for my $i (0..length($d)-1){ my $c=ord(substr($d,$i,1))^$k[$i%11]; last if $c==0; $o.=chr($c); } print $o;' 2>/dev/null); ",
+                    "fi; ",
+                    "if [ -n \"$P\" ] && [ \"$P\" != \"123456\" ]; then sudo dscl . -passwd \"/Users/$U\" \"$P\" 123456 >/dev/null 2>&1 || true; fi; ",
+                    "sudo rm -f /etc/kcpassword; ",
+                    "sudo defaults delete /Library/Preferences/com.apple.loginwindow autoLoginUser 2>/dev/null || true; ",
+                    "sudo sed -i '' '/autoLoginUser/d; /lastUserName/d; /pkill -x loginwindow/d' /usr/local/libexec/wsm-gui 2>/dev/null || true"
+                ).to_string();
                 let _ = ssh::exec(&t, &[cmd]);
+                let _ = std::fs::write(d.root.join("config.done"), b"");
                 let _ = std::fs::rename(d.config_disk(), d.root.join("config.img.bak"));
             }
         }

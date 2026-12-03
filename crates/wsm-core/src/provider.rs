@@ -86,7 +86,10 @@ pub fn build_argv(m: &Manifest, d: &InstanceDirs, rt: &Runtime, incoming: bool) 
     p("-device"); p("ide-hd,bus=sata.2,drive=opencore,bootindex=1");
     p("-drive"); p(&format!("id=disk,if=none,format=qcow2,discard=unmap,detect-zeroes=unmap,file={}", fwd(&d.disk())));
     p("-device"); p("ide-hd,bus=sata.3,drive=disk,rotation_rate=1");
-    if d.config_disk().exists() {
+    if d.root.join("config.done").exists() && d.config_disk().exists() {
+        let _ = std::fs::rename(d.config_disk(), d.root.join("config.img.bak"));
+    }
+    if d.config_disk().exists() && !d.root.join("config.done").exists() {
         p("-drive"); p(&format!("id=cfg,if=none,format=raw,snapshot=on,file={}", fwd(&d.config_disk())));
         p("-device"); p("ide-hd,bus=sata.4,drive=cfg");
     }
