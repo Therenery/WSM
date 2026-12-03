@@ -266,7 +266,7 @@ fn run() -> Result<i32> {
             Ok(0)
         }
         Cmd::Gui { action } => {
-            ensure_running(name, true)?;
+            ensure_running(name, action != "start")?;
             let r = rpc("gui", name, json!({"action": action}))?;
             print!("{}", r["out"].as_str().unwrap_or(""));
             Ok(0)

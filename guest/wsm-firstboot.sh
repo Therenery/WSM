@@ -31,60 +31,40 @@ scutil --set HostName "$HOST"; scutil --set LocalHostName "$HOST"; scutil --set 
 # 3. SSH host keys (unique per instance)
 ssh-keygen -A
 
-# 4. user: preset password (default: 123456, avoids Catch-22 when autologin or SSH fails), key-only SSH, passwordless sudo
-PW_FILE=/var/db/wsm/firstboot-password
-if [ ! -s "$PW_FILE" ]; then
-    printf '%s' "123456" > "$PW_FILE"
-fi
-PW=$(cat "$PW_FILE")
-[ -n "$PW" ] || exit 1
-if ! id "$USER_NAME" >/dev/null 2>&1; then
-    sysadminctl -addUser "$USER_NAME" -fullName "$USER_NAME" -UID 501 -password "$PW" -admin -home "/Users/$USER_NAME" -shell /bin/zsh
-fi
-id "$USER_NAME" >/dev/null
-dscl . -read "/Users/$USER_NAME" AuthenticationAuthority | grep -q ShadowHash
-HOME_DIR=$(dscl . -read "/Users/$USER_NAME" NFSHomeDirectory | awk '{print $2}')
-[ -d "$HOME_DIR" ] || createhomedir -c -u "$USER_NAME"
-mkdir -p "$HOME_DIR/.ssh"
-cp "$W/authorized_keys" "$HOME_DIR/.ssh/authorized_keys"
-chown -R "$USER_NAME" "$HOME_DIR/.ssh"; chmod 700 "$HOME_DIR/.ssh"; chmod 600 "$HOME_DIR/.ssh/authorized_keys"
-mkdir -p /etc/sudoers.d /etc/ssh/sshd_config.d
-echo "$USER_NAME ALL=(ALL) NOPASSWD: ALL" > "/etc/sudoers.d/wsm-$USER_NAME"; chmod 440 "/etc/sudoers.d/wsm-$USER_NAME"
-visudo -cf "/etc/sudoers.d/wsm-$USER_NAME"
+# 4. Align with real Mac behavior: do not create a pre-seeded dev user or autologin;
+#    let macOS Setup Assistant guide the user through account creation, password, and Apple ID.
+rm -f /etc/kcpassword /var/db/wsm/firstboot-password /var/db/.AppleSetupDone
+defaults delete /Library/Preferences/com.apple.loginwindow autoLoginUser 2>/dev/null || true
+echo "$USER_NAME" > /var/db/wsm/user
+
+# Keep macOS native GUI services enabled on boot so Setup Assistant / loginwindow starts automatically.
+for svc in com.apple.WindowServer com.apple.loginwindow com.apple.logind; do
+    launchctl enable "system/$svc" 2>/dev/null || true
+done
+
+mkdir -p /etc/ssh/sshd_config.d
 cat > /etc/ssh/sshd_config.d/010-wsm.conf <<EOF
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitRootLogin no
-AllowUsers $USER_NAME
 EOF
 chmod 644 /etc/ssh/sshd_config.d/010-wsm.conf
 /usr/sbin/sshd -t
 
-# 5. Align with real Mac behavior: keep password login enabled (no automatic login / /etc/kcpassword)
-rm -f /etc/kcpassword
-defaults delete /Library/Preferences/com.apple.loginwindow autoLoginUser 2>/dev/null || true
-echo "$USER_NAME" > /var/db/wsm/user
-
-# Accessibility preferences are protected even from root while macOS is running. The GUI helper
-# applies them as the logged-in GUI user after its session exists; do not block headless provisioning.
-
-# 6. skip Setup Assistant for the new user
-touch /var/db/.AppleSetupDone
-
-# 7. never sleep: a sleeping guest takes the NIC and every SSH session down (S3/S4 are also off in QEMU)
+# 5. never sleep: a sleeping guest takes the NIC and every SSH session down (S3/S4 are also off in QEMU)
 pmset -a sleep 0 disksleep 0 displaysleep 0 standby 0 autopoweroff 0 hibernatemode 0 powernap 0
 
-# 8. headless instances: no consumer/AI/indexing user agents (round 3 P6: they kept the guest at load
-#    7-24 after every login). GPU instances keep them: the GUI session needs icons, fonts, etc.
+# 6. headless instances: disable consumer/AI/indexing user agents only if user exists
 if ! ioreg -r -c AppleParavirtGPUControl 2>/dev/null | grep -q AppleParavirtGPU; then
-    UID_N=$(id -u "$USER_NAME")
-    grep -v '^#' /usr/local/share/wsm/launchctl-user-disable.txt | grep . | while read -r l; do
-        launchctl disable "user/$UID_N/$l" || true
-    done
+    if id "$USER_NAME" >/dev/null 2>&1; then
+        UID_N=$(id -u "$USER_NAME")
+        grep -v '^#' /usr/local/share/wsm/launchctl-user-disable.txt | grep . | while read -r l; do
+            launchctl disable "user/$UID_N/$l" || true
+        done
+    fi
 fi
 
 rm -rf "$W"
 date > "$DONE"
-rm -f "$PW_FILE"
 launchctl disable system/com.wsm.firstboot
 exit 0

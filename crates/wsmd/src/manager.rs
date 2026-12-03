@@ -134,7 +134,7 @@ impl Manager {
         let key = ssh::ensure_key(&d.keys())?;
         let pubkey = std::fs::read_to_string(key.with_extension("pub"))?;
         let host_key = if lite_data.is_some() { Some(std::fs::read_to_string(ssh::ensure_host_key(&d.keys())?)?) } else { None };
-        seed::write_config_disk(&d.config_disk(), &m.user, &format!("wsm-{}", name.replace('_', "-")), &pubkey, host_key.as_deref())?;
+        seed::write_config_disk(&d.config_disk(), &m.user, "iMac", &pubkey, host_key.as_deref())?;
         m.save(&d.manifest())?;
         Ok(json!({"name": name, "ssh_port": m.ssh_port, "gpu": gpu}))
     }
@@ -319,26 +319,6 @@ impl Manager {
             if let Some(pid) = provider::running_pid(&d) {
                 self.ssh_ready.lock().unwrap().insert(name.to_string(), pid);
             }
-            // Retire config.img after firstboot completes so macOS does not show "The disk you attached was not readable".
-            // Also normalize legacy base images to preset password 123456 without autologin.
-            if d.config_disk().exists() && !d.root.join("config.done").exists() {
-                let cmd = concat!(
-                    "U=$(cat /var/db/wsm/user 2>/dev/null || echo dev); ",
-                    "P=''; ",
-                    "if [ -f /var/db/wsm/firstboot-password ]; then P=$(sudo cat /var/db/wsm/firstboot-password); fi; ",
-                    "if [ -z \"$P\" ] && [ -f /etc/kcpassword ]; then ",
-                    "P=$(sudo /usr/bin/perl -e 'local $/; open(F,\"/etc/kcpassword\") or exit 1; binmode F; my $d=<F>; my @k=(0x7d,0x89,0x52,0x23,0xd2,0xbc,0xdd,0xea,0xa3,0xb9,0x1f); my $o=\"\"; for my $i (0..length($d)-1){ my $c=ord(substr($d,$i,1))^$k[$i%11]; last if $c==0; $o.=chr($c); } print $o;' 2>/dev/null); ",
-                    "fi; ",
-                    "if [ -n \"$P\" ] && [ \"$P\" != \"123456\" ]; then sudo dscl . -passwd \"/Users/$U\" \"$P\" 123456 >/dev/null 2>&1 || true; fi; ",
-                    "sudo rm -f /etc/kcpassword; ",
-                    "sudo defaults delete /Library/Preferences/com.apple.loginwindow autoLoginUser 2>/dev/null || true; ",
-                    "sudo sed -i '' '/autoLoginUser/d; /lastUserName/d; /pkill -x loginwindow/d' /usr/local/libexec/wsm-gui 2>/dev/null || true; ",
-                    "sudo /usr/bin/perl -i -0777 -pe 's/apply_user_preferences\\(\\) \\{.*?^\\}/apply_user_preferences() {\\n    return 0\\n}/ms' /usr/local/libexec/wsm-gui 2>/dev/null || true"
-                ).to_string();
-                let _ = ssh::exec(&t, &[cmd]);
-                let _ = std::fs::write(d.root.join("config.done"), b"");
-                let _ = std::fs::rename(d.config_disk(), d.root.join("config.img.bak"));
-            }
         }
         Ok(json!({"mode": mode, "qemu_up_s": qemu_up, "ssh_s": ssh_s, "ssh_port": m.ssh_port}))
     }
@@ -429,7 +409,9 @@ impl Manager {
         progress("requesting guest shutdown");
         let key = d.keys().join("id_ed25519");
         let t = Target { user: &m.user, port: m.ssh_port, key: &key };
-        let _ = ssh::exec(&t, &["sudo".into(), "shutdown".into(), "-h".into(), "now".into()]);
+        if ssh::ready(&t) {
+            let _ = ssh::exec(&t, &["sudo".into(), "shutdown".into(), "-h".into(), "now".into()]);
+        }
         if let Ok(mut q) = Qmp::connect(&d.qmp_sock(), Duration::from_secs(3)) { let _ = q.execute("system_powerdown", json!({})); }
         let start = Instant::now();
         let mut clean = false;
@@ -443,6 +425,11 @@ impl Manager {
         self.quit_qemu(&d, pid);
         self.drop_state(&d);
         let _ = std::fs::remove_file(d.pid());
+        // Retire config.img cleanly after the VM exits so subsequent boots never mount the raw tar disk.
+        if d.config_disk().exists() {
+            let _ = std::fs::write(d.root.join("config.done"), b"");
+            let _ = std::fs::rename(d.config_disk(), d.root.join("config.img.bak"));
+        }
         Ok(json!({"was_running": true, "clean": clean, "s": start.elapsed().as_secs_f64()}))
     }
 
@@ -531,12 +518,27 @@ impl Manager {
         anyhow::ensure!(m.gpu, "instance '{name}' has no GPU profile (create with --gpu)");
         let key = d.keys().join("id_ed25519");
         let t = Target { user: &m.user, port: m.ssh_port, key: &key };
+        if action == "start" {
+            // Do not block Setup Assistant or non-dev-SSH instances: native launchd brings up WindowServer.
+            let mut out_msg = String::new();
+            if ssh::ready(&t) {
+                if let Ok(o) = ssh::exec(&t, &["sudo".into(), "/usr/local/libexec/wsm-gui".into(), "start".into()]) {
+                    out_msg = format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
+                }
+            }
+            if let Some(pid) = provider::running_pid(&d) {
+                hostinfo::set_vm_window_visible(pid, true);
+            }
+            if out_msg.is_empty() {
+                out_msg = "GUI window shown\n".to_string();
+            }
+            return Ok(json!({"out": out_msg}));
+        }
         let o = ssh::exec(&t, &["sudo".into(), "/usr/local/libexec/wsm-gui".into(), action.into()])?;
         let (out, err) = (String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
         anyhow::ensure!(o.status.success(), "wsm-gui {action}: {}{}", err.trim(), out.trim());
-        // The desktop session stays logged in and warm while hidden (see guest/wsm-gui.sh).
-        if matches!(action, "start" | "stop" | "logout") && let Some(pid) = provider::running_pid(&d) {
-            hostinfo::set_vm_window_visible(pid, action == "start");
+        if matches!(action, "stop" | "logout") && let Some(pid) = provider::running_pid(&d) {
+            hostinfo::set_vm_window_visible(pid, false);
         }
         Ok(json!({"out": format!("{out}{err}")}))
     }
