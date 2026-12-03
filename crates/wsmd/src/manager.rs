@@ -322,7 +322,7 @@ impl Manager {
             // Retire config.img after firstboot completes so macOS does not show "The disk you attached was not readable".
             // Also normalize legacy base images to preset password 123456 without autologin.
             if d.config_disk().exists() {
-                let cmd = "if [ -f /var/db/wsm/firstboot-password ]; then P=$(sudo cat /var/db/wsm/firstboot-password); if [ \"$P\" != \"123456\" ]; then sudo dscl . -passwd /Users/$USER \"$P\" 123456 && echo 123456 | sudo tee /var/db/wsm/firstboot-password >/dev/null; fi; fi; sudo rm -f /etc/kcpassword; sudo defaults delete /Library/Preferences/com.apple.loginwindow autoLoginUser 2>/dev/null || true; sudo sed -i '' '/autoLoginUser/d; /lastUserName/d; /pkill -x loginwindow/d' /usr/local/libexec/wsm-gui 2>/dev/null || true".to_string();
+                let cmd = "U=$(cat /var/db/wsm/user 2>/dev/null || echo dev); if [ -f /var/db/wsm/firstboot-password ]; then P=$(sudo cat /var/db/wsm/firstboot-password); if [ \"$P\" != \"123456\" ]; then sudo dscl . -passwd \"/Users/$U\" \"$P\" 123456 && echo 123456 | sudo tee /var/db/wsm/firstboot-password >/dev/null; fi; fi; sudo rm -f /etc/kcpassword; sudo defaults delete /Library/Preferences/com.apple.loginwindow autoLoginUser 2>/dev/null || true; sudo sed -i '' '/autoLoginUser/d; /lastUserName/d; /pkill -x loginwindow/d' /usr/local/libexec/wsm-gui 2>/dev/null || true".to_string();
                 let _ = ssh::exec(&t, &[cmd]);
                 let _ = std::fs::rename(d.config_disk(), d.root.join("config.img.bak"));
             }
