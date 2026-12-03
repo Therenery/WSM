@@ -5,26 +5,23 @@
 > **实测平台**：Windows 11 + **Intel Core Ultra 9 285H**（联想小新 Pro 16 GT，纯核显无独显）/ **Intel(R) Arc(TM) 140T GPU (16GB)**（驱动 `32.0.101.9175`）+ **macOS Tahoe 26.3 (`25D125`)**。
 > 配套仓库：[`Therenery/reims-vgpu`](https://github.com/Therenery/reims-vgpu) · [`Therenery/metal2vulkan`](https://github.com/Therenery/metal2vulkan)
 
-### 当前实际可用状态
+### 当前实际可用状态（对齐白苹果体验）
 
-- **桌面与 GPU 加速**：可稳定进桌面并流畅日常使用（推荐 `1440x900` 或 `1680x1050`；冷启动首次导入 GPU 内存约需 30~40 秒黑屏等待，之后正常出图）。
-- **音频输出**：通过 `usb-audio` + `sdl` 音频后端正常工作。
-- **Apple ID 与系统弹窗**：已配置 `iMac20,1` SMBIOS 与 `Reims Tahoe 25.3.0` 内核补丁（`kern.hv_vmm_present=0`），可正常登录 Apple ID；已清掉遮挡登录界面的 `Installer Progress` 进程。
-- **默认账号密码**：已将原版随机 24 位密码改为预设密码 `123456`（用户名 `dev`，已配自动登录，锁屏或系统弹窗需要认证时直接输入 `123456` 即可，打破进桌面与改密码的死循环）。
-- **WebGL 状态**：默认镜像不包含 WebGL 桥接；通过 `oneclick` 包里的可选 `Lilu.kext` + `ReimsMetalCompat.kext` 注入并加 `-reimsmetal` 后，第三方浏览器可跑通 WebGL（该桥接仍属实验性，默认不开启以保证桌面稳定性）。
+- **系统与 WebGL**：支持 macOS Tahoe `26.3` / `26.7.1` (`25G241`)。`install-tahoe.ps1` 会按底座版本自动分流：在 **Tahoe 26.4+ / 26.7.1** 底座下**默认开启 WebGL**（注入 `Lilu.kext` + `ReimsMetalCompat.kext` + `-reimsmetal`，配合含 `0413da8` 修复的 `reims_vgpu_c.dll`）；在旧版 `26.3` 底座下默认暂不开启 WebGL 以防止 `WindowServer` 崩溃，升级到 `26.7.1` 后即可使用 WebGL。
+- **原生激活向导与默认设置**：彻底移除原版预置 `dev` 账号、随机/固定密码、`/etc/kcpassword` 自动登录与强制改纯白壁纸的逻辑；新实例首次执行 `wsm gui start`（约 3 秒拉起窗口，不再卡 120s SSH 超时）直接进入 **macOS 原生 Hello 激活向导（Setup Assistant）**，由用户自行设置用户名、密码、地区与 Apple ID，保留默认壁纸，默认主机名为 `iMac`。
+- **音频与硬件身份**：默认启用 `usb-audio + sdl` 音频输出（识别为 `USB Speakers`），默认分配 `8192 MiB`（8 GB）内存（最高支持 `16384 MiB`），自动生成独立 `iMac20,1` 五码写入 `manifest.toml`，并注入 `Reims Tahoe` 内核补丁（`kern.hv_vmm_present=0`，`MaxKernel = 25.99.99`）支持 Apple ID 登录；首次启动后自动退役 `config.img`，消除「无法识别硬盘」弹窗。
 
 ### 我们具体做了什么（vs 上游 `HemantKArya/WSM`）
 
-1. **Intel 核显黑屏与 TDR 绕过**：
-   - 修复 `guest/wsm-gui.sh` 登录后被 `Installer Progress`（层级 `994`）全屏黑底挡住的问题（已提交上游 [PR #4](https://github.com/HemantKArya/WSM/pull/4)）。
-   - 在 `manifest.toml` 支持 `[env]` 透传（用于传入 `METAL2VULKAN_SKIP_INTERLEAVE=1` 等参数，配合 `metal2vulkan` 绕过 Intel Arc 140T 的 Windows TDR 挂死）。
-2. **显示、HiDPI 与显存配置（`crates/wsm-core`）**：
-   - 支持 `WSM_GPU_MAX_RAM_MIB` 环境变量（最高可放宽至 `16384 MiB`）。
-   - 支持 `WxH@ppi` 分辨率语法并向 `reims-vgpu` 转发 `REIMS_VGPU_WINDOW_PPI`。
-3. **音频后端替换**：
-   - 将 GPU 实例音频从默认 `dsound`/`ich9-intel-hda` 改为 `usb-audio` + `sdl`（已提交上游 [PR #5](https://github.com/HemantKArya/WSM/pull/5)，同时提供 `qemu-audio-wrapper` 包装器）。
+1. **对齐白苹果与启动解耦**：
+   - `guest/wsm-firstboot.sh`、`guest/wsm-gui.sh`、`guest/wsm-init.sh`：移除 `/var/db/.AppleSetupDone` 跳过逻辑、移除自动登录与改壁纸逻辑；默认主机名设为 `iMac`；将清理卡死 `Installer Progress` 的逻辑放进客机自启 `com.wsm.init`。
+   - `crates/wsm-cli/src/main.rs` 与 `crates/wsmd/src/manager.rs`：`wsm gui start` 解耦 120s SSH 等待直接拉起窗口；`wsm stop` 在无 SSH 时走 QMP ACPI 关机并自动退役 `config.img`。
+2. **Intel 核显适配与显存/HiDPI 扩展（`crates/wsm-core`）**：
+   - 支持 `WSM_GPU_MAX_RAM_MIB`（最高 `16384 MiB`）、`WxH@ppi` 分辨率语法（`REIMS_VGPU_WINDOW_PPI`）与 `manifest.toml` `[env]` 透传（如 `METAL2VULKAN_SKIP_INTERLEAVE=1`）。
+3. **音频与黑屏修复**：
+   - 启用 QEMU `usb-audio` + `sdl` 音频输出（[PR #5](https://github.com/HemantKArya/WSM/pull/5)）；修复 `Installer Progress` 挡屏（[PR #4](https://github.com/HemantKArya/WSM/pull/4)）。
 4. **新手一键部署包（`tahoe-oneclick-v1`）**：
-   - 编写交互式安装脚本 `install-tahoe.ps1` 与 OpenCore 自动修补脚本 `patch-opencore.py`，自动完成环境检测、SMBIOS 生成、Apple ID 补丁及可选 WebGL kext 打包。
+   - [install-tahoe.ps1](https://github.com/Therenery/WSM/releases/tag/tahoe-oneclick-v1) 自动检测环境、按底座版本分流 WebGL、生成独立 `iMac20,1` 五码并注入 OpenCore。
 
 ---
 
