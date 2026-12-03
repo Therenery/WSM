@@ -60,15 +60,9 @@ EOF
 chmod 644 /etc/ssh/sshd_config.d/010-wsm.conf
 /usr/sbin/sshd -t
 
-# 5. GUI autologin material (used only when `wsm gui start` enables the session)
-/usr/bin/perl -e '
-    my @k = (0x7d,0x89,0x52,0x23,0xd2,0xbc,0xdd,0xea,0xa3,0xb9,0x1f);
-    my @p = unpack("C*", $ARGV[0]); push @p, 0;
-    push @p, 0 while (@p % 12);
-    my $o = ""; for my $i (0..$#p) { $o .= chr($p[$i] ^ $k[$i % 11]); }
-    open(F, ">/etc/kcpassword") or die; binmode F; print F $o; close F;
-' "$PW"
-chmod 600 /etc/kcpassword
+# 5. Align with real Mac behavior: keep password login enabled (no automatic login / /etc/kcpassword)
+rm -f /etc/kcpassword
+defaults delete /Library/Preferences/com.apple.loginwindow autoLoginUser 2>/dev/null || true
 echo "$USER_NAME" > /var/db/wsm/user
 
 # Accessibility preferences are protected even from root while macOS is running. The GUI helper

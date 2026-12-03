@@ -73,21 +73,17 @@ bring_up_windowserver() {
 start_session() {
     session_up && return 0
     bring_up_windowserver
-    defaults write /Library/Preferences/com.apple.loginwindow autoLoginUser "$USER_NAME"
-    # loginwindow skips autologin when its lastUserName differs from the autologin user
-    defaults write /Library/Preferences/com.apple.loginwindow lastUserName "$USER_NAME"
-    # a session needs the loginwindow to (re)evaluate autologin
-    pkill -x loginwindow 2>/dev/null
+    defaults delete /Library/Preferences/com.apple.loginwindow autoLoginUser 2>/dev/null || true
+    pkill -9 -x "Installer Progress" 2>/dev/null || true
     i=0
-    while [ $i -lt 120 ]; do
-        if session_up; then
-            sleep 3   # let Dock/WallpaperAgent settle before changing preferences
-            apply_user_preferences
+    while [ $i -lt 30 ]; do
+        if ws_up; then
+            pkill -9 -x "Installer Progress" 2>/dev/null || true
             return 0
         fi
         sleep 0.5; i=$((i + 1))
     done
-    echo "desktop session for $USER_NAME not up after 60 s" >&2
+    echo "WindowServer not up after 15 s" >&2
     return 1
 }
 
