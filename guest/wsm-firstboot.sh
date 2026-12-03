@@ -31,13 +31,13 @@ scutil --set HostName "$HOST"; scutil --set LocalHostName "$HOST"; scutil --set 
 # 3. SSH host keys (unique per instance)
 ssh-keygen -A
 
-# 4. user: random password (never leaves the guest; only needed for GUI autologin), key-only SSH, passwordless sudo
+# 4. user: preset password (default: 123456, avoids Catch-22 when autologin or SSH fails), key-only SSH, passwordless sudo
 PW_FILE=/var/db/wsm/firstboot-password
 if [ ! -s "$PW_FILE" ]; then
-    LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 24 > "$PW_FILE"
+    printf '%s' "123456" > "$PW_FILE"
 fi
 PW=$(cat "$PW_FILE")
-[ "${#PW}" -eq 24 ] || exit 1
+[ -n "$PW" ] || exit 1
 if ! id "$USER_NAME" >/dev/null 2>&1; then
     sysadminctl -addUser "$USER_NAME" -fullName "$USER_NAME" -UID 501 -password "$PW" -admin -home "/Users/$USER_NAME" -shell /bin/zsh
 fi

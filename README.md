@@ -10,6 +10,7 @@
 - **桌面与 GPU 加速**：可稳定进桌面并流畅日常使用（推荐 `1440x900` 或 `1680x1050`；冷启动首次导入 GPU 内存约需 30~40 秒黑屏等待，之后正常出图）。
 - **音频输出**：通过 `usb-audio` + `sdl` 音频后端正常工作。
 - **Apple ID 与系统弹窗**：已配置 `iMac20,1` SMBIOS 与 `Reims Tahoe 25.3.0` 内核补丁（`kern.hv_vmm_present=0`），可正常登录 Apple ID；已清掉遮挡登录界面的 `Installer Progress` 进程。
+- **默认账号密码**：已将原版随机 24 位密码改为预设密码 `123456`（用户名 `dev`，已配自动登录，锁屏或系统弹窗需要认证时直接输入 `123456` 即可，打破进桌面与改密码的死循环）。
 - **WebGL 状态**：默认镜像不包含 WebGL 桥接；通过 `oneclick` 包里的可选 `Lilu.kext` + `ReimsMetalCompat.kext` 注入并加 `-reimsmetal` 后，第三方浏览器可跑通 WebGL（该桥接仍属实验性，默认不开启以保证桌面稳定性）。
 
 ### 我们具体做了什么（vs 上游 `HemantKArya/WSM`）
