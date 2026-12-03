@@ -32,32 +32,9 @@ wallpaper() {
         ObjC.unwrap($.NSWorkspace.sharedWorkspace.desktopImageURLForScreen($.NSScreen.mainScreen).path)' 2>/dev/null
 }
 
-# reims' manual: reduce transparency/motion and a static wallpaper cut compositing work. Applied as
-# the GUI user inside its settled session. Best effort: the desktop works without them, so failures
-# only warn (on stderr, which `wsm gui` shows).
+# Align with real Mac behavior: keep the default macOS wallpaper and user visual settings untouched.
 apply_user_preferences() {
-    for pref in reduceTransparency reduceMotion; do
-        as_user defaults write com.apple.universalaccess "$pref" -bool true 2>/dev/null \
-            || echo "warning: could not set $pref for $USER_NAME" >&2
-    done
-    pic=""
-    for p in "/System/Library/Desktop Pictures/Solid Colors/"*; do [ -f "$p" ] && { pic=$p; break; }; done
-    [ -n "$pic" ] || { echo "warning: no solid-colour desktop picture found" >&2; return 0; }
-    # Public API (NSWorkspace setDesktopImageURL) through JavaScript for Automation: no compiler
-    # needed. Set right after Finder appears it can be dropped, so read it back and retry.
-    i=0
-    while [ $i -lt 10 ]; do
-        as_user env WSM_PIC="$pic" osascript -l JavaScript -e 'ObjC.import("AppKit");
-            var url = $.NSURL.fileURLWithPath($.NSProcessInfo.processInfo.environment.objectForKey("WSM_PIC"));
-            var screens = $.NSScreen.screens;
-            for (var i = 0; i < screens.count; i++)
-                $.NSWorkspace.sharedWorkspace.setDesktopImageURLForScreenOptionsError(url, screens.objectAtIndex(i), $({}), null);
-            "ok"' >/dev/null 2>&1
-        sleep 2
-        [ "$(wallpaper)" = "$pic" ] && return 0
-        i=$((i + 1))
-    done
-    echo "warning: static wallpaper did not stick" >&2
+    return 0
 }
 
 bring_up_windowserver() {

@@ -332,7 +332,7 @@ impl Manager {
                     "if [ -n \"$P\" ] && [ \"$P\" != \"123456\" ]; then sudo dscl . -passwd \"/Users/$U\" \"$P\" 123456 >/dev/null 2>&1 || true; fi; ",
                     "sudo rm -f /etc/kcpassword; ",
                     "sudo defaults delete /Library/Preferences/com.apple.loginwindow autoLoginUser 2>/dev/null || true; ",
-                    "sudo sed -i '' '/autoLoginUser/d; /lastUserName/d; /pkill -x loginwindow/d' /usr/local/libexec/wsm-gui 2>/dev/null || true"
+                    "sudo sed -i '' '/autoLoginUser/d; /lastUserName/d; /pkill -x loginwindow/d; /apply_user_preferences/d' /usr/local/libexec/wsm-gui 2>/dev/null || true"
                 ).to_string();
                 let _ = ssh::exec(&t, &[cmd]);
                 let _ = std::fs::write(d.root.join("config.done"), b"");
